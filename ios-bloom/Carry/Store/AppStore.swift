@@ -1031,7 +1031,7 @@ final class AppStore {
         saveAndReschedule()
     }
 
-    private static func logOrder(_ a: DoseLog, _ b: DoseLog) -> Bool {
+    nonisolated private static func logOrder(_ a: DoseLog, _ b: DoseLog) -> Bool {
         (a.scheduledAt, a.medicationID.uuidString) < (b.scheduledAt, b.medicationID.uuidString)
     }
 

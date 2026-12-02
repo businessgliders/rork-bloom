@@ -15,12 +15,12 @@ struct SyncDebugView: View {
                 Section("Notifications") {
                     row("Permission", permission.statusText)
                     row("Pending", pendingCount.map(String.init) ?? "\u{2026}")
-                    row("Next", nextAt.map(Self.format) ?? "none")
+                    row("Next", nextAt.map { Self.format($0) } ?? "none")
                 }
                 Section("Realtime") {
                     row("Channel", sync.realtimeStatus)
-                    row("Last event", sync.lastRealtimeEvent.map(Self.format) ?? "none yet")
-                    row("Last pull", sync.lastPullAt.map(Self.format) ?? "none yet")
+                    row("Last event", sync.lastRealtimeEvent.map { Self.format($0) } ?? "none yet")
+                    row("Last pull", sync.lastPullAt.map { Self.format($0) } ?? "none yet")
                 }
                 Section("Live Activity") {
                     row("Update token", PushRegistry.shared.updateTokenSummary)

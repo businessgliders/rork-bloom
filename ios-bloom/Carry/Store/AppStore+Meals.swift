@@ -318,7 +318,7 @@ extension AppStore {
         return result.sorted(by: Self.mealOrder)
     }
 
-    static func mealOrder(_ a: MealLog, _ b: MealLog) -> Bool {
+    nonisolated static func mealOrder(_ a: MealLog, _ b: MealLog) -> Bool {
         (a.date, a.owner.rawValue, a.kind.rawValue) < (b.date, b.owner.rawValue, b.kind.rawValue)
     }
 }

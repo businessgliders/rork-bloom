@@ -58,7 +58,7 @@ struct AddMedicationView: View {
             _photo = State(initialValue: draftPhoto)
             _photoChanged = State(initialValue: true)
         } else {
-            _photo = State(initialValue: medication?.photoFilename.flatMap(MedPhotoStore.image))
+            _photo = State(initialValue: medication?.photoFilename.flatMap { MedPhotoStore.image($0) })
         }
         _dose = State(initialValue: med?.dose ?? "")
         _emoji = State(initialValue: med?.emoji ?? "💊")
@@ -569,7 +569,7 @@ struct AddMedicationView: View {
         med.friendlyName = friendly.caseInsensitiveCompare(trimmedName) == .orderedSame ? "" : friendly
         med.owner = owner
         if photoChanged {
-            med.photoFilename = photo.flatMap(MedPhotoStore.save)
+            med.photoFilename = photo.flatMap { MedPhotoStore.save($0) }
         }
         med.dose = dose.trimmingCharacters(in: .whitespacesAndNewlines)
         med.emoji = emoji

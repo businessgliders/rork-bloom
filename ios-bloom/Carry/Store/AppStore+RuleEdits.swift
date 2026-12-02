@@ -45,7 +45,8 @@ nonisolated enum RuleValues {
         switch (rule.target, rule.relation) {
         case (.medication, .with): return .none
         case (.food, .with): return .none
-        case (.meal, .with), (.meal, .at) where (rule.minMinutes ?? 0) == 0 && rule.maxMinutes == nil: return .meal
+        case (.meal, .with): return .meal
+        case (.meal, .at) where (rule.minMinutes ?? 0) == 0 && rule.maxMinutes == nil: return .meal
         case (.food, _): return .minutes(step: 15, lowest: 15)
         case (.wake, .at) where (rule.minMinutes ?? 0) == 0 && rule.maxMinutes == nil: return .none
         case (.bed, .at) where (rule.minMinutes ?? 0) == 0 && rule.maxMinutes == nil: return .none

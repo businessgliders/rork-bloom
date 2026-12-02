@@ -26,7 +26,7 @@ final class NotificationPrefs {
         var label: String { self == .brief ? "Brief" : "Full" }
     }
 
-    private static let cacheKey = "prefs.notification"
+    nonisolated private static let cacheKey = "prefs.notification"
 
     private init() {
         if let raw = UserDefaults.standard.dictionary(forKey: Self.cacheKey) {
