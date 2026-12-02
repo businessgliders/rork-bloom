@@ -5,3 +5,4 @@ node_modules
 .sim-shots/
 __pycache__/
 .qa-shots/
+build/
