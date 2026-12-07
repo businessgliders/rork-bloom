@@ -140,8 +140,14 @@ struct SignInOptions: View {
                 busy = false
             }
         case .failure(let failure):
-            if (failure as? ASAuthorizationError)?.code == .canceled { return }
-            error = failure.localizedDescription
+            switch (failure as? ASAuthorizationError)?.code {
+            case .canceled, .unknown:
+                // Closing the Apple sheet reports .canceled, or .unknown (1000) when the
+                // device isn't signed in to an Apple Account. Neither is worth an error.
+                error = nil
+            default:
+                error = "Sign in with Apple didn't finish. Please try again, or continue with email."
+            }
         }
     }
 
