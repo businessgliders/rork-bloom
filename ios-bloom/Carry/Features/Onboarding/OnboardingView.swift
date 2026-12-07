@@ -171,11 +171,15 @@ struct OnboardingStepLayout<Content: View>: View {
     var subtitle: String?
     var buttonTitle: String
     var buttonEnabled: Bool = true
+    /// The id of the field being typed in. On short screens (iPhone Duo folded) the keyboard
+    /// would otherwise cover it, so the page scrolls it into view.
+    var scrollTarget: AnyHashable? = nil
     var action: () -> Void
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(spacing: 0) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if let emoji {
@@ -206,6 +210,11 @@ struct OnboardingStepLayout<Content: View>: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: scrollTarget) { _, target in reveal(target, with: proxy) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                reveal(scrollTarget, with: proxy)
+            }
+            }
 
             Button(buttonTitle, action: action)
                 .buttonStyle(BloomPrimaryButtonStyle())
@@ -213,6 +222,11 @@ struct OnboardingStepLayout<Content: View>: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)
         }
+    }
+
+    private func reveal(_ target: AnyHashable?, with proxy: ScrollViewProxy) {
+        guard let target else { return }
+        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .center) }
     }
 }
 
@@ -322,19 +336,23 @@ private struct NamesStep: View {
             subtitle: "We'll use your names to cheer you both on.",
             buttonTitle: "Continue",
             buttonEnabled: !draft.momName.trimmingCharacters(in: .whitespaces).isEmpty,
+            scrollTarget: focus,
             action: next
         ) {
             VStack(spacing: 14) {
                 CarryTextField(label: "Mom's name", placeholder: "e.g. Maya", text: $draft.momName)
                     .focused($focus, equals: .mom)
+                    .id(Field.mom)
                     .submitLabel(.next)
                     .onSubmit { focus = .partner }
                 CarryTextField(label: "Partner's name", placeholder: "e.g. Leo", text: $draft.partnerName)
                     .focused($focus, equals: .partner)
+                    .id(Field.partner)
                     .submitLabel(.next)
                     .onSubmit { focus = .baby }
                 CarryTextField(label: "Baby nickname (optional)", placeholder: "e.g. Bean", text: $draft.babyNickname)
                     .focused($focus, equals: .baby)
+                    .id(Field.baby)
                     .submitLabel(.done)
             }
         }
