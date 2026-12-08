@@ -46,6 +46,8 @@ struct PersistedState: Codable {
     var pendingOps: [SyncOp] = []
     var opSeq: Int = 0
     var partnerAlertsEnabled: Bool = true
+    /// Dose and food-window reminders on this phone (v8).
+    var doseRemindersEnabled: Bool = true
     /// Medications this phone follows live. Widgets read it so they match the Live Activity.
     var liveMedicationIDs: [UUID]?
     // v5 (round 1): routines, timing rules and "Just today" overrides
@@ -79,7 +81,8 @@ struct PersistedState: Codable {
         rules: [ScheduleRule] = [],
         overrides: [DayOverride] = [],
         medsText: [String: String] = [:],
-        mealLogs: [MealLog] = []
+        mealLogs: [MealLog] = [],
+        doseRemindersEnabled: Bool = true
     ) {
         self.version = 7
         self.medsText = medsText
@@ -92,6 +95,7 @@ struct PersistedState: Codable {
         self.pendingOps = pendingOps
         self.opSeq = opSeq
         self.partnerAlertsEnabled = partnerAlertsEnabled
+        self.doseRemindersEnabled = doseRemindersEnabled
         self.liveMedicationIDs = liveMedicationIDs
         self.profile = profile
         self.milestones = milestones
@@ -126,6 +130,7 @@ struct PersistedState: Codable {
         pendingOps = (try? c.decodeIfPresent([SyncOp].self, forKey: .pendingOps)) ?? []
         opSeq = (try? c.decodeIfPresent(Int.self, forKey: .opSeq)) ?? 0
         partnerAlertsEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .partnerAlertsEnabled)) ?? true
+        doseRemindersEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .doseRemindersEnabled)) ?? true
         liveMedicationIDs = try? c.decodeIfPresent([UUID].self, forKey: .liveMedicationIDs)
         templates = (try? c.decodeIfPresent([ScheduleTemplate].self, forKey: .templates)) ?? []
         rules = (try? c.decodeIfPresent([ScheduleRule].self, forKey: .rules)) ?? []
@@ -200,6 +205,7 @@ final class AppStore {
     private(set) var pendingOps: [SyncOp] = []
     private var opSeq = 0
     private(set) var partnerAlertsEnabled = true
+    private(set) var doseRemindersEnabled = true
     // Round 1 (edited from AppStore+Schedule.swift)
     var templates: [ScheduleTemplate] = []
     var rules: [ScheduleRule] = []
@@ -1120,6 +1126,12 @@ final class AppStore {
         LiveActivityController.sync(store: self)
     }
 
+    func setDoseRemindersEnabled(_ enabled: Bool) {
+        doseRemindersEnabled = enabled
+        save()
+        MedNotifications.reschedule(store: self)
+    }
+
     func setRemindersSyncEnabled(_ enabled: Bool) {
         remindersSyncEnabled = enabled
         save()
@@ -1210,6 +1222,7 @@ final class AppStore {
         pendingOps = []
         opSeq = 0
         partnerAlertsEnabled = true
+        doseRemindersEnabled = true
         SharedStateFile.delete()
         try? FileManager.default.removeItem(at: SharedStateFile.legacyURL)
         knownFileDate = nil
@@ -1255,6 +1268,7 @@ final class AppStore {
         pendingOps = state.pendingOps
         opSeq = max(state.opSeq, state.pendingOps.map(\.seq).max() ?? 0)
         partnerAlertsEnabled = state.partnerAlertsEnabled
+        doseRemindersEnabled = state.doseRemindersEnabled
         templates = state.templates
         rules = state.rules
         overrides = state.overrides
@@ -1308,7 +1322,8 @@ final class AppStore {
             rules: rules,
             overrides: overrides,
             medsText: Dictionary(uniqueKeysWithValues: medsText.map { ($0.key.rawValue, $0.value) }),
-            mealLogs: mealLogs
+            mealLogs: mealLogs,
+            doseRemindersEnabled: doseRemindersEnabled
         )
         guard let data = try? Self.encoder.encode(state) else { return }
         SharedStateFile.write(data)

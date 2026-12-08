@@ -28,6 +28,27 @@ final class NotificationPrefs {
 
     nonisolated private static let cacheKey = "prefs.notification"
 
+    /// One person's notification switches, as stored in their `notification_prefs` row.
+    struct Switches: Equatable, Sendable {
+        var doseReminders = true
+        var liveActivity = true
+        var partnerAlerts = true
+        var morningNote = true
+    }
+
+    /// The switches a partner can change for the other (`set_member_notification_prefs`).
+    enum Switch: String, CaseIterable, Sendable {
+        case doseReminders = "dose_reminders"
+        case liveActivity = "live_activities"
+        case partnerAlerts = "partner_alerts"
+        case morningNote = "daily_note"
+    }
+
+    /// The other partner's switches; nil until read (or when there's no partner yet).
+    private(set) var partner: Switches?
+    /// False while the server lacks the columns and function for editing each other's switches.
+    private(set) var canEditPartner = false
+
     private init() {
         if let raw = UserDefaults.standard.dictionary(forKey: Self.cacheKey) {
             dailyNote = raw["daily_note"] as? Bool ?? true
@@ -78,6 +99,109 @@ final class NotificationPrefs {
         await save()
     }
 
+    /// The dose reminder / Live Activity switches changed on this phone and aren't saved yet:
+    /// the next load pushes them instead of taking the server's.
+    private static let deviceSwitchesDirtyKey = "prefs.deviceSwitchesDirty"
+    private var deviceSwitchesDirty: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.deviceSwitchesDirtyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.deviceSwitchesDirtyKey) }
+    }
+
+    /// This phone's switches.
+    var mine: Switches {
+        let store = AppStore.shared
+        return Switches(doseReminders: store.doseRemindersEnabled, liveActivity: store.liveActivitiesEnabled,
+                        partnerAlerts: store.partnerAlertsEnabled, morningNote: dailyNote)
+    }
+
+    /// Changes one of this person's own switches.
+    func setMine(_ which: Switch, _ value: Bool) async {
+        let store = AppStore.shared
+        switch which {
+        case .doseReminders:
+            store.setDoseRemindersEnabled(value)
+            deviceSwitchesDirty = true
+            await save()
+        case .liveActivity:
+            store.setLiveActivitiesEnabled(value)
+            deviceSwitchesDirty = true
+            await save()
+        case .partnerAlerts:
+            await setPartnerAlerts(value)
+        case .morningNote:
+            dailyNote = value
+            await save()
+        }
+    }
+
+    /// Changes one of the partner's switches on the server. Their phone applies it next time Carry opens;
+    /// partner alerts and the morning note are sent by the server, so those change right away.
+    /// Returns false when it couldn't be saved.
+    @discardableResult
+    func setPartner(_ which: Switch, _ value: Bool) async -> Bool {
+        guard let target = Self.partnerID else { return false }
+        struct Params: Encodable { var p_target: UUID; var p_field: String; var p_value: Bool }
+        do {
+            try await Backend.client.rpc("set_member_notification_prefs",
+                                         params: Params(p_target: target, p_field: which.rawValue, p_value: value))
+                .execute()
+            var updated = partner ?? Switches()
+            switch which {
+            case .doseReminders: updated.doseReminders = value
+            case .liveActivity: updated.liveActivity = value
+            case .partnerAlerts: updated.partnerAlerts = value
+            case .morningNote: updated.morningNote = value
+            }
+            partner = updated
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static var partnerID: UUID? {
+        guard let account = AppStore.shared.account, account.pregnancyID != nil else { return nil }
+        return account.members.first { $0.userID != account.userID }?.userID
+    }
+
+    private struct SwitchRow: Decodable {
+        var user_id: UUID
+        var daily_note: Bool
+        var partner_alerts: Bool?
+        var dose_reminders: Bool?
+        var live_activities: Bool?
+    }
+
+    /// Reads both partners' dose reminder / Live Activity switches. Applies this person's to the phone
+    /// (the other partner may have changed them) unless a local change is still unsaved.
+    private func loadSwitches(uid: UUID) async {
+        let store = AppStore.shared
+        var ids = [uid]
+        if let other = Self.partnerID { ids.append(other) }
+        do {
+            let rows: [SwitchRow] = try await Backend.client.from("notification_prefs")
+                .select("user_id,daily_note,partner_alerts,dose_reminders,live_activities")
+                .in("user_id", values: ids)
+                .execute()
+                .value
+            if let own = rows.first(where: { $0.user_id == uid }), !deviceSwitchesDirty {
+                if let remote = own.dose_reminders, remote != store.doseRemindersEnabled { store.setDoseRemindersEnabled(remote) }
+                if let remote = own.live_activities, remote != store.liveActivitiesEnabled { store.setLiveActivitiesEnabled(remote) }
+            }
+            if let other = Self.partnerID, let row = rows.first(where: { $0.user_id == other }) {
+                partner = Switches(doseReminders: row.dose_reminders ?? true, liveActivity: row.live_activities ?? true,
+                                   partnerAlerts: row.partner_alerts ?? true, morningNote: row.daily_note)
+                canEditPartner = true
+            } else {
+                partner = nil
+                canEditPartner = false
+            }
+        } catch {
+            // The columns aren't on the server yet: this phone's switches still work locally.
+            canEditPartner = false
+        }
+    }
+
     func setNotePopup(_ enabled: Bool) async {
         notePopup = enabled
         notePrefsDirty = true
@@ -123,6 +247,7 @@ final class NotificationPrefs {
                     PushRegistry.shared.setPartnerAlerts(enabled: remote)
                 }
                 if needsSave { await save() }
+                await loadSwitches(uid: uid)
             } else {
                 loaded = true
                 await save()
@@ -150,6 +275,17 @@ final class NotificationPrefs {
             notePrefsDirty = false
         } catch {
             saveFailed = true
+        }
+        // Best effort, separate from the row above: fails quietly until the server has these columns.
+        if deviceSwitchesDirty {
+            struct Device: Encodable { var dose_reminders: Bool; var live_activities: Bool }
+            do {
+                try await Backend.client.from("notification_prefs")
+                    .update(Device(dose_reminders: store.doseRemindersEnabled, live_activities: store.liveActivitiesEnabled))
+                    .eq("user_id", value: uid)
+                    .execute()
+                deviceSwitchesDirty = false
+            } catch {}
         }
         // Best effort, separate from the row above: the partner alert shows "no food until 8:31" in local time.
         // Fails quietly where the time_zone column hasn't been added yet.

@@ -2,7 +2,7 @@ import SwiftUI
 import Supabase
 import PostgREST
 
-/// Settings (board 16): the couple card, then Pregnancy, Meds, Daily note, App, Privacy, Account and
+/// Settings (board 16): the couple card, then Pregnancy, Meds, Notifications, Morning note, App, Privacy, Account and
 /// the danger zone, with the CarryMark and version at the bottom.
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
@@ -33,7 +33,8 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 if store.isTrackingPaused {
-                    // The paused tab: daily note, the tracking switch and the account.
+                    // The paused tab: notifications, the morning note, the tracking switch and the account.
+                    notificationsSection
                     dailyNoteSection
                     pregnancySection
                     accountSection
@@ -42,6 +43,7 @@ struct SettingsView: View {
                     coupleCard
                     pregnancySection
                     medsSection
+                    notificationsSection
                     dailyNoteSection
                     appSection
                     privacySection
@@ -283,16 +285,6 @@ struct SettingsView: View {
             if store.isShared {
                 medsRow(store.viewerRole.other, title: "\(otherName)'s meds & rules")
             }
-            captionedToggle("Live Activity", caption: "Next dose and no-food time on the Lock Screen",
-                            isOn: Binding(get: { store.liveActivitiesEnabled },
-                                          set: { store.setLiveActivitiesEnabled($0); Haptics.select() }))
-            if hasPregnancy {
-                captionedToggle("Partner alerts", caption: "When \(otherName) logs a med you follow",
-                                isOn: Binding(get: { store.partnerAlertsEnabled }, set: { value in
-                                    Haptics.select()
-                                    Task { await prefs.setPartnerAlerts(value) }
-                                }))
-            }
             captionedToggle("Apple Reminders", caption: "Mirror doses into a Carry Meds list",
                             isOn: Binding(get: { store.remindersSyncEnabled }, set: { newValue in
                                 Haptics.select()
@@ -331,13 +323,19 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings-edit-meds-\(who.rawValue)")
     }
 
-    // MARK: Daily note
+    // MARK: Notifications
 
+    private var notificationsSection: some View {
+        NotificationSettingsSection(prefs: prefs, permission: permission)
+    }
+
+    // MARK: Morning note
+
+    /// The morning note's details; its on/off switch is in Notifications. Hidden while it's off or signed out.
+    @ViewBuilder
     private var dailyNoteSection: some View {
-        Section {
-            Toggle("Morning note", isOn: prefBinding(\.dailyNote))
-                .accessibilityIdentifier("settings-daily-note")
-            if prefs.dailyNote {
+        if sync.isSignedIn && prefs.dailyNote {
+            Section {
                 DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
                     .accessibilityIdentifier("settings-note-time")
                 Toggle("Show note when I open the app", isOn: notePopupBinding)
@@ -365,17 +363,13 @@ struct SettingsView: View {
                     Toggle("Share my meds recap with \(otherName)", isOn: prefBinding(\.shareRecapWithPartner))
                         .accessibilityIdentifier("settings-share-recap")
                 }
+            } header: {
+                header("Morning note")
+            } footer: {
+                Text("A short note each morning: how Baby is growing, what to expect this week, and yesterday's meds.")
             }
-        } header: {
-            header("Daily note")
-        } footer: {
-            Text(sync.isSignedIn
-                 ? "A short note each morning: how Baby is growing, what to expect this week, and yesterday's meds."
-                 : "A short note each morning: how Baby is growing, what to expect this week, and yesterday's meds. Sign in to start getting it.")
+            .listRowBackground(Theme.dayCard)
         }
-        .listRowBackground(Theme.dayCard)
-        .disabled(!sync.isSignedIn)
-        .animation(.snappy, value: prefs.dailyNote)
     }
 
     private var notePopupBinding: Binding<Bool> {
@@ -435,27 +429,6 @@ struct SettingsView: View {
                             isOn: Binding(get: { store.aiLookupConsent == true },
                                           set: { store.setAILookupConsent($0); Haptics.select() }))
             NavigationLink("How AI is used") { AIUseView() }
-            Button {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-            } label: {
-                HStack {
-                    Text("Notifications").foregroundStyle(Theme.dayText)
-                    Spacer()
-                    if permission.isOn {
-                        Text("On").foregroundStyle(Theme.daySecondary)
-                    } else if permission.checked {
-                        Text("Off \u{00B7} Turn on")
-                            .fontWeight(.medium)
-                            .foregroundStyle(Theme.rose)
-                    }
-                    Image(systemName: "arrow.up.forward")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.dayMuted)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("settings-notifications")
         } header: {
             header("App")
         }

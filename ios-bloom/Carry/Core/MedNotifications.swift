@@ -54,7 +54,8 @@ enum MedNotifications {
     /// Rebuilds reminders for the meds this phone follows live, grouped by who takes them.
     @MainActor
     static func reschedule(store: AppStore) {
-        let live = store.liveMedications
+        // Dose reminders off (Settings > Notifications): an empty rebuild clears every pending reminder.
+        let live = store.doseRemindersEnabled ? store.liveMedications : []
         let owners = Array(Set(live.map(\.owner))).sorted { $0.rawValue < $1.rawValue }
         let groups = owners.map { owner in
             Group(

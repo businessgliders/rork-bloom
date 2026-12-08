@@ -154,6 +154,8 @@ struct RootView: View {
                 sync.didBecomeActive()
                 notes.didBecomeActive()
                 Task { await checkNotifications() }
+                // The other partner may have changed this person's notification switches.
+                if sync.isSignedIn { Task { await NotificationPrefs.shared.load() } }
             case .background:
                 sync.didEnterBackground()
             default:
