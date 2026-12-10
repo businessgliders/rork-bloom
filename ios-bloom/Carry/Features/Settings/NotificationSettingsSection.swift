@@ -41,7 +41,7 @@ struct NotificationSettingsSection: View {
                 switchRow(.partnerAlerts, title: "Partner alerts", caption: partnerAlertsCaption)
             }
             switchRow(.morningNote, title: "Morning note",
-                      caption: sync.isSignedIn ? "How Baby is growing and yesterday's meds" : "Sign in to get a note each morning")
+                      caption: morningNoteCaption)
                 .disabled(!sync.isSignedIn)
         } header: {
             Text("Notifications")
@@ -125,6 +125,11 @@ struct NotificationSettingsSection: View {
         }
         .tint(Theme.rose)
         .accessibilityIdentifier("settings-notif-\(which.rawValue)")
+    }
+
+    private var morningNoteCaption: String {
+        if !sync.isSignedIn { return "Sign in to get a note each morning" }
+        return store.isTrackingPaused ? "A short recap of yesterday's meds" : "How Baby is growing and yesterday's meds"
     }
 
     private var partnerAlertsCaption: String {

@@ -70,7 +70,7 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.2), value: store.noFoodAlert?.id)
         .overlay {
             // One popup at a time: the no-food card first, then today's note.
-            if let note = notes.presentation, notesReady, !store.isTrackingPaused, store.noFoodAlert == nil, store.celebration == nil {
+            if let note = notes.presentation, notesReady, store.noFoodAlert == nil, store.celebration == nil {
                 GeometryReader { geo in
                     // Open Duo: centred in the left pane.
                     let twoPane = sizeClass == .regular && geo.size.width >= 800

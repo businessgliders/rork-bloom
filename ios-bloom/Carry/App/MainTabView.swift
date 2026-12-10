@@ -6,11 +6,13 @@ enum AppTab: String, CaseIterable, Identifiable {
     case timeline
     case meds
     case settings
+    /// Only while tracking is paused, until dismissed: what paused means and the way back.
+    case paused
 
     /// The tab bar while tracking is on.
     static let tracking: [AppTab] = [.journey, .timeline, .meds, .settings]
-    /// The tab bar while tracking is paused.
-    static let paused: [AppTab] = [.meds, .settings]
+    /// The tab bar while tracking is paused (the Paused tab goes once dismissed).
+    static let whilePaused: [AppTab] = [.paused, .meds, .settings]
 
     var id: String { rawValue }
 
@@ -20,6 +22,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .timeline: "Timeline"
         case .meds: "Meds"
         case .settings: "Settings"
+        case .paused: "Paused"
         }
     }
 
@@ -29,18 +32,10 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .timeline: "calendar.day.timeline.leading"
         case .meds: "pills.fill"
         case .settings: "gearshape"
+        case .paused: "pause.circle"
         }
     }
 
-    @ViewBuilder
-    var content: some View {
-        switch self {
-        case .journey: JourneyView()
-        case .timeline: TimelineTabView()
-        case .meds: MedsView()
-        case .settings: SettingsView(asTab: true)
-        }
-    }
 }
 
 struct MainTabView: View {
@@ -51,13 +46,37 @@ struct MainTabView: View {
     /// Set by Settings right before it pauses, so she lands on the Settings tab rather than Meds.
     static var pausingFromSettings = false
 
-    /// Tracking: Journey | Timeline | Meds | Settings. Paused: Meds | Settings.
-    private var visibleTabs: [AppTab] { store.isTrackingPaused ? AppTab.paused : AppTab.tracking }
+    /// Which pause the Paused tab was dismissed for (the pause time); a new pause brings it back.
+    @AppStorage("carry.pausedTab.dismissedFor") private var dismissedFor = ""
+
+    private var pauseKey: String {
+        store.profile?.trackingPausedAt.map { String(Int($0.timeIntervalSince1970)) } ?? "paused"
+    }
+
+    /// Tracking: Journey | Timeline | Meds | Settings. Paused: Paused | Meds | Settings, until Paused is dismissed.
+    private var visibleTabs: [AppTab] {
+        guard store.isTrackingPaused else { return AppTab.tracking }
+        return dismissedFor == pauseKey ? AppTab.whilePaused.filter { $0 != .paused } : AppTab.whilePaused
+    }
+
+    @ViewBuilder
+    private func content(_ tab: AppTab) -> some View {
+        switch tab {
+        case .journey: JourneyView()
+        case .timeline: TimelineTabView()
+        case .meds: MedsView()
+        case .settings: SettingsView(asTab: true)
+        case .paused: PausedView {
+            dismissedFor = pauseKey
+            selection = .meds
+        }
+        }
+    }
 
     var body: some View {
         TabView(selection: $selection) {
             ForEach(visibleTabs) { tab in
-                tab.content
+                content(tab)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
@@ -68,12 +87,15 @@ struct MainTabView: View {
             if paused {
                 if Self.pausingFromSettings {
                     selection = .settings
-                } else if !AppTab.paused.contains(selection) {
+                } else if !AppTab.whilePaused.contains(selection) {
                     selection = .meds
                 }
                 Self.pausingFromSettings = false
+            } else {
+                // Resumed: the next pause shows the Paused tab again.
+                dismissedFor = ""
+                if selection == .paused { selection = .journey }
             }
-            // Resuming keeps her where she is: every paused tab is still there.
         }
         // carry://meds from a widget, the Live Activity or a notification.
         .onChange(of: DeepLinkRouter.shared.medsRequest) { _, _ in selection = .meds }
