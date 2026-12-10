@@ -5,11 +5,10 @@ enum AppTab: String, CaseIterable, Identifiable {
     case journey
     case timeline
     case meds
-    /// Only while tracking is paused: Journey (where the gear lives) is hidden then.
     case settings
 
     /// The tab bar while tracking is on.
-    static let tracking: [AppTab] = [.journey, .timeline, .meds]
+    static let tracking: [AppTab] = [.journey, .timeline, .meds, .settings]
     /// The tab bar while tracking is paused.
     static let paused: [AppTab] = [.meds, .settings]
 
@@ -52,7 +51,7 @@ struct MainTabView: View {
     /// Set by Settings right before it pauses, so she lands on the Settings tab rather than Meds.
     static var pausingFromSettings = false
 
-    /// Paused: Meds | Settings. Journey and Timeline come back on resume.
+    /// Tracking: Journey | Timeline | Meds | Settings. Paused: Meds | Settings.
     private var visibleTabs: [AppTab] { store.isTrackingPaused ? AppTab.paused : AppTab.tracking }
 
     var body: some View {
@@ -73,9 +72,8 @@ struct MainTabView: View {
                     selection = .meds
                 }
                 Self.pausingFromSettings = false
-            } else {
-                selection = .journey
             }
+            // Resuming keeps her where she is: every paused tab is still there.
         }
         // carry://meds from a widget, the Live Activity or a notification.
         .onChange(of: DeepLinkRouter.shared.medsRequest) { _, _ in selection = .meds }

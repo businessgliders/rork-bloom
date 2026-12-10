@@ -26,7 +26,7 @@ struct SettingsView: View {
     @State private var showDebug = false
     @State private var permission = NotificationPermission.shared
 
-    /// True when Settings is shown as a tab (while tracking is paused), so there is nothing to dismiss.
+    /// True when Settings is shown as a tab, so there is nothing to dismiss.
     var asTab: Bool = false
 
     var body: some View {

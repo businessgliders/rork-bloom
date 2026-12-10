@@ -10,7 +10,6 @@ struct JourneyView: View {
     /// Week being previewed with the chevrons; nil = today.
     @State private var browseWeek: Int?
     @State private var showDates = false
-    @State private var showSettings = false
     @State private var detailWeek: WeekSheetItem?
 
     var body: some View {
@@ -25,11 +24,6 @@ struct JourneyView: View {
                         .padding(.top, ScreenHeader.top + ScreenHeader.row)
                         .padding(.bottom, 24)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .topTrailing) {
-                            settingsButton
-                                .padding(.top, ScreenHeader.top)
-                                .padding(.trailing, 20)
-                        }
                 } secondary: {
                     // Wide, right pane: This week, scrolling on its own.
                     ScrollView {
@@ -44,10 +38,8 @@ struct JourneyView: View {
                     // Regular iPhones, Duo outer display, tall inner display.
                     ScrollView {
                         VStack(spacing: 28) {
-                            // The date caption sits on the 44 pt title row, the gear trailing on it.
                             hero(profile: profile, age: age, weekNumber: weekNumber, expanded: false)
                                 .padding(.top, 12)
-                                .overlay(alignment: .topTrailing) { settingsButton }
                             thisWeek(profile: profile, weekNumber: weekNumber)
                         }
                         .padding(.top, ScreenHeader.top)
@@ -64,26 +56,11 @@ struct JourneyView: View {
                 .sheet(isPresented: $showDates) {
                     NavigationStack { EditDatesView() }
                 }
-                .sheet(isPresented: $showSettings) {
-                    SettingsView()
-                }
                 .sheet(item: $detailWeek) { item in
                     WeekDetailSheet(week: item.week, profile: profile)
                 }
             }
         }
-    }
-
-    private var settingsButton: some View {
-        Button {
-            Haptics.select()
-            showSettings = true
-        } label: {
-            RoundIconLabel(systemName: "gearshape.fill")
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("journey-settings")
     }
 
     private func hero(profile: PregnancyProfile, age: GestationalAge, weekNumber: Int, expanded: Bool) -> some View {
