@@ -43,21 +43,39 @@ async function liveActivityTick(nowMs: number) {
       const modeFor = (uid: string, medId: string) =>
         ctx.follows.find((f: any) => f.medication_id === medId && f.user_id === uid)?.mode ??
           (uid === taker || takerRole === "mom" ? "live" : "app_only");
-      const liveUsers = ctx.mems.map((m: any) => m.user_id)
+      const following = ctx.mems.map((m: any) => m.user_id)
         .filter((uid: string) => takerMeds.some((m: any) => modeFor(uid, m.id) === "live"));
-      if (!liveUsers.length) continue;
+      if (!following.length) continue;
+      // Settings > Notifications > Live Activity (either partner can switch it for the other).
+      const { data: prefs } = await admin.from("notification_prefs").select("user_id,live_activities").in("user_id", following);
+      const switchedOff = following.filter((uid: string) =>
+        (prefs ?? []).find((x: any) => x.user_id === uid)?.live_activities === false).sort();
+      const liveUsers = following.filter((uid: string) => !switchedOff.includes(uid));
 
       const state = await buildState(pid, taker, nowMs);
-      const hash = JSON.stringify(state.shouldEnd ? { end: true, r: state.resolved, t: state.total } : state.contentState);
+      // The switches are part of the hash, so turning one off ends that phone's card on the next tick.
+      const hash = JSON.stringify({
+        s: state.shouldEnd ? { end: true, r: state.resolved, t: state.total } : state.contentState,
+        off: switchedOff,
+      });
       const { data: last } = await admin.rpc("tick_state_get", { p: pid, t: taker });
       if (last === hash) continue;
 
-      const { data: tokens } = await admin.from("device_tokens").select("*").in("user_id", liveUsers);
+      const { data: tokens } = await admin.from("device_tokens").select("*").in("user_id", following);
       const ts = secs(nowMs);
       const takerKey = String(taker).toLowerCase();
       const laHeaders = { "apns-push-type": "liveactivity", "apns-topic": LA_TOPIC, "apns-priority": "10" };
       const STALE_MS = 8 * 3600 * 1000;
       let sent = 0;
+      const endAps = () => ({ timestamp: ts, event: "end", "content-state": { otherDueCount: 0, resolved: state.resolved, total: state.total, staleReason: "none" }, "dismissal-date": ts });
+      for (const uid of switchedOff) {
+        // Switched off: end any card still showing, never start one.
+        for (const t of (tokens ?? []).filter((t: any) => t.user_id === uid && t.type === "live_activity_update" &&
+          String(t.activity_id ?? "").toLowerCase().startsWith(`${takerKey}:`))) {
+          const r = await send(t, laHeaders, { aps: endAps() });
+          if (r.ok) sent++;
+        }
+      }
       for (const uid of liveUsers) {
         const mine = (tokens ?? []).filter((t: any) => t.user_id === uid && (!t.pregnancy_id || t.pregnancy_id === pid));
         const updates = mine.filter((t: any) =>
